@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "EventoSismo",
+  "description": "Mensaje publicado en el exchange 'sismos'. Mínimo necesario para que un subscriber decida su interés (distancia < 500km) y luego pida el detalle a GET /sismos/{id}.",
+  "type": "object",
+  "required": ["id", "latitud", "longitud"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Identificador del sismo, usado para pedir el detalle a la API."
+    },
+    "latitud": { "type": "number", "minimum": -90, "maximum": 90 },
+    "longitud": { "type": "number", "minimum": -180, "maximum": 180 }
+  }
+}
