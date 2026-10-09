@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DetalleSismo",
+  "description": "Respuesta de GET /sismos/{id}. Campos modelados según el informe de un sismo en sismologia.cl (Centro Sismológico Nacional): Referencia, Hora Local, Hora UTC, Latitud, Longitud, Profundidad y Magnitud (valor + tipo Ml/Mw/Mww).",
+  "type": "object",
+  "required": ["id", "fecha_local", "fecha_utc", "latitud", "longitud", "profundidad_km", "magnitud", "tipo_magnitud", "referencia_geografica"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "description": "Mismo id del evento publicado en el exchange." },
+    "fecha_local": { "type": "string", "format": "date-time", "description": "ISO 8601 con offset (Chile continental: -03:00 en horario de verano, -04:00 en invierno)." },
+    "fecha_utc": { "type": "string", "format": "date-time", "description": "ISO 8601 en UTC (sufijo Z)." },
+    "latitud": { "type": "number", "minimum": -90, "maximum": 90, "description": "Grados decimales; negativo = sur." },
+    "longitud": { "type": "number", "minimum": -180, "maximum": 180, "description": "Grados decimales; negativo = oeste." },
+    "profundidad_km": { "type": "number", "minimum": 0 },
+    "magnitud": { "type": "number" },
+    "tipo_magnitud": { "type": "string", "enum": ["Ml", "Mw", "Mww"] },
+    "referencia_geografica": { "type": "string", "description": "Texto libre tipo '25 km al O de Valparaíso'." }
+  }
+}

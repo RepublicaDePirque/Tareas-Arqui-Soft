@@ -39,7 +39,47 @@
 
 ## Trade-offs push vs. pull, carga sobre la API (Integrante B)
 
-_Pendiente — lo redacta quien implemente `api/`._
+### Evento mínimo + pull vs. evento completo (push)
+
+- **Se gana:** el mensaje lleva solo `id`, `latitud` y `longitud` (lo necesario para decidir
+  interés), así que es pequeño y no repite datos que la mayoría de los subscribers descartará.
+  Hay una sola fuente de verdad (la API): si el CSN revisa la magnitud o la profundidad, se
+  corrige en un lugar y quien consulte después ve el dato actualizado, cosa imposible con
+  mensajes ya entregados.
+- **Se pierde:** un GET extra de latencia para los subscribers interesados y acoplamiento
+  temporal: el detalle solo se obtiene si la API está arriba cuando el subscriber consulta.
+- **¿Importa aquí?** Poco. El sistema es un aviso informativo por ciudad, no una alerta
+  temprana de segundos; unas decenas de ms extra no cambian la utilidad. Si fuese alerta
+  temprana, convendría incluir magnitud y hora en el evento (push) y dejar la API para el
+  detalle complementario.
+
+### Ráfaga sobre la API
+
+- **Situación:** tras un sismo, todos los subscribers interesados piden el mismo `id` casi a
+  la vez. Con 5 ciudades el máximo teórico son 5 peticiones simultáneas (3 en el caso de
+  Valparaíso: Valparaíso, Coquimbo y Concepción), más reintentos si hay fallos. Crece con
+  el número de subscribers, no con el de sismos.
+- **Mitigación posible:** el detalle de un `id` no cambia entre consultas (la API es
+  idempotente), por lo que es muy cacheable (caché HTTP o proxy delante de la API) y se
+  puede escalar con réplicas sin estado.
+- **¿Importa aquí?** No. 5 peticiones de un diccionario en memoria son irrelevantes para
+  un solo proceso uvicorn. Importaría con cientos de subscribers o comunas, y ahí el caché
+  por `id` sería la primera medida.
+
+### API como punto único de falla
+
+- **Situación:** si la API cae, los subscribers saben que hubo un sismo cercano pero no
+  obtienen el detalle. El subscriber reintenta 3 veces y luego registra el error y descarta.
+- **Opciones:** varias réplicas de la API detrás de un balanceador, y reintentos con backoff
+  más largos (o reencolar el mensaje en lugar de descartarlo) para no perder el detalle.
+- **¿Importa aquí?** Es tolerable para la tarea, porque el aviso ya llegó por el broker y
+  solo falta el detalle. En un sistema real sí importaría, y se resolvería con réplicas.
+
+### Decisión sobre los campos del detalle
+
+Los campos se modelaron según el informe de cada sismo en sismologia.cl (referencia, hora
+local, hora UTC, latitud, longitud, profundidad, magnitud y su tipo Ml/Mw/Mww). Se omitió
+"agencia" porque el CSN no la publica como campo. Los datos del dataset son ficticios.
 
 ## Back of the Envelope y filtrado en el cliente vs. ruteo en el broker (Integrante C)
 
