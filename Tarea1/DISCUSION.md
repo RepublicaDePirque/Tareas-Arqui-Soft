@@ -41,33 +41,6 @@
 
 _Pendiente — lo redacta quien implemente `api/`._
 
-## Filtrado en el cliente vs. ruteo en el broker (Integrante C)
+## Back of the Envelope y filtrado en el cliente vs. ruteo en el broker (Integrante C)
 
-- **Se gana:** cada subscriber es autónomo y usa el mismo código para cualquier ciudad;
-  cambiar el radio de 500 km o agregar una ciudad no toca el broker ni el publisher.
-- **Se pierde:** cada subscriber recibe y descarta eventos que no le interesan (en el
-  escenario de Antofagasta, los 5 reciben el mensaje y ninguno llama al API).
-- **¿Importa aquí?** No: con 5 subscribers y mensajes de ~100 bytes el costo es
-  despreciable, y el filtro evita acoplar el broker a la geografía. Con cientos de
-  comunas convendría un topic exchange por macrozona.
-
-## Back of the Envelope (Integrante C)
-
-No se calcula; así se calcularía:
-
-1. **Frecuencia de eventos:** del catálogo histórico del CSN, sismos por día en Chile en
-   promedio y en el peor caso (réplicas tras un sismo grande, donde la ley de
-   Gutenberg-Richter da muchos eventos de magnitud baja por cada uno grande).
-2. **Mensajes en el broker:** eventos/s × 5 subscribers (fanout) × tamaño del evento
-   mínimo (~100 bytes).
-3. **Peticiones al API:** eventos/s × fracción de subscribers a menos de 500 km. Esa
-   fracción sale de la geografía: cuántos epicentros caen dentro de los círculos de 500 km
-   de cada ciudad (la zona central cubre Coquimbo, Valparaíso y Concepción a la vez; Punta
-   Arenas casi no se activa).
-4. **Ancho de banda del API:** peticiones/s en el peak × tamaño de la respuesta de detalle
-   (~300 bytes).
-5. **Conclusión esperada:** comparar ese peak con lo que soporta un RabbitMQ y una
-   instancia de FastAPI (miles de msg/s y peticiones/s por nodo). Si el peak es órdenes de
-   magnitud menor, la arquitectura simple (un broker, una API) se justifica. Comparando
-   contra enviar el detalle completo en cada evento a los 5 subscribers, se ahorran los
-   bytes del detalle para todos los que no están interesados.
+_Pendiente — lo redacta quien implemente `subscriber/`._
