@@ -81,6 +81,72 @@ Los campos se modelaron según el informe de cada sismo en sismologia.cl (refere
 local, hora UTC, latitud, longitud, profundidad, magnitud y su tipo Ml/Mw/Mww). Se omitió
 "agencia" porque el CSN no la publica como campo. Los datos del dataset son ficticios.
 
-## Back of the Envelope y filtrado en el cliente vs. ruteo en el broker (Integrante C)
+## Filtrado en el cliente y Back of the Envelope (Integrante C)
 
-_Pendiente — lo redacta quien implemente `subscriber/`._
+### Filtro de distancia en el subscriber vs. en el broker
+
+- **Se gana:** el filtro vive en un solo código (`subscriber/geo.py`) y cada instancia se
+  configura con `CIUDAD`, `LAT` y `LON`. Cambiar el radio de 500 km o agregar una ciudad
+  es tocar una constante o levantar otra instancia, sin modificar el publisher, el
+  exchange ni las colas. Además el evento mínimo (`id`, `latitud`, `longitud`) ya trae lo
+  necesario para decidir, así que no hace falta que el broker conozca la geografía.
+- **Se pierde:** cada subscriber recibe y evalúa eventos que descarta. En la prueba de los
+  5 escenarios, de las 25 combinaciones evento-subscriber solo 9 resultaron de interés
+  (6 con detalle y 3 con el id inexistente, que dieron 404); las otras 16 se descartaron
+  tras calcular la distancia, sin llamar al API. El cálculo es una fórmula de unos pocos
+  senos y cosenos, y el costo de red es un mensaje de ~100 bytes por subscriber.
+- **¿Importa aquí?** No: con 5 subscribers el trabajo descartado es despreciable, y es
+  justo el que evita que el API reciba peticiones inútiles (el filtro protege al API, no
+  al broker). Importaría con cientos de comunas, donde conviene un topic exchange por
+  macrozona para que cada cola reciba solo candidatos, manteniendo igual el filtro fino de
+  distancia en el subscriber.
+
+### Qué hace el subscriber cuando el API falla
+
+- **Decisión:** ante un error de red o un 5xx hace 3 intentos con espera creciente (1, 2 y
+  3 s); si siguen fallando registra el error y hace ack, descartando ese detalle. Ante un
+  404 registra el error y hace ack sin reintentar, porque el id no va a aparecer. Un
+  mensaje mal formado también se registra y se descarta.
+- **Se gana:** la cola no se bloquea. Si no hiciera ack, RabbitMQ reentregaría el mismo
+  mensaje de inmediato y un API caído dejaría al subscriber en un ciclo sin avanzar,
+  atrasando los eventos siguientes.
+- **Se pierde:** el detalle de ese sismo (la magnitud, hora, etc.). El aviso sí llegó,
+  porque el subscriber sabe que hubo un sismo a menos de 500 km, pero queda registrado solo
+  en el log.
+- **¿Importa aquí?** Es tolerable para la tarea, porque el detalle es complementario y el
+  evento mínimo ya cumple la función de aviso. En un sistema real convendría reencolar el
+  mensaje (nack con una cola de reintentos con espera, o dead-letter) para no perder el
+  detalle, y alertar si la API lleva mucho tiempo caída.
+
+### Back of the Envelope
+
+No se calcula; así se calcularía con lo que se sabe del fenómeno:
+
+1. **Frecuencia de eventos.** Del catálogo histórico del CSN (sismologia.cl) se obtiene
+   cuántos sismos por día se registran en Chile, en promedio y en el peor caso. El peor
+   caso es la secuencia de réplicas tras un sismo grande: la ley de Gutenberg-Richter dice
+   que hay muchos más eventos pequeños que grandes, y las réplicas se concentran en los días
+   siguientes. Se usan dos números: eventos por segundo promedio y eventos por segundo en
+   el peak.
+2. **Mensajes en el broker.** Eventos por segundo × 5 subscribers (el fanout copia el
+   evento a cada cola) × tamaño del evento mínimo (~100 bytes, con `id`, `latitud` y
+   `longitud`). Esto da mensajes por segundo y bytes por segundo que deben compararse con lo
+   que soporta un RabbitMQ, que es del orden de miles de mensajes por segundo en un nodo
+   simple.
+3. **Peticiones al API.** Eventos por segundo × la fracción de subscribers que quedan a
+   menos de 500 km. Esa fracción sale de la geografía: se superponen los círculos de 500 km
+   de las 5 ciudades con la distribución de epicentros del catálogo. La zona central cubre
+   a varias ciudades a la vez (Valparaíso, Coquimbo y Concepción), la costa norte a una, y
+   Punta Arenas casi nunca se activa. En la prueba local, 9 de 25 combinaciones llegaron al
+   API, lo que da una idea de la fracción, aunque esos escenarios se eligieron a propósito
+   y no representan la distribución real.
+4. **Ancho de banda del API.** Peticiones por segundo en el peak × tamaño de la respuesta de
+   detalle (del orden de 300 bytes en JSON). Con pocas peticiones simultáneas, la carga es
+   baja; el peor caso es una ráfaga en que varios subscribers piden el mismo `id` a la vez.
+5. **Conclusión esperada.** Si el peak de mensajes y peticiones es varios órdenes de
+   magnitud menor que la capacidad de un solo RabbitMQ y una sola instancia de FastAPI, la
+   arquitectura simple (un broker y un API sin réplicas ni caché) se justifica para 5
+   ciudades. El mismo cálculo permite comparar push vs. pull: el ahorro es el tamaño del
+   detalle multiplicado por los subscribers que no están interesados (en la prueba, 16 de
+   25 combinaciones), y crece con el número de subscribers. También indica en qué punto
+   habría que pasar a un topic exchange por macrozona o a un caché delante del API.
