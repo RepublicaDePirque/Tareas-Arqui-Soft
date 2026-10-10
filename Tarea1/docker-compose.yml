@@ -2,20 +2,109 @@ services:
   rabbitmq:
     image: rabbitmq:3-management
     ports:
-      - "5672:5672"
-      - "15672:15672" # UI: http://localhost:15672 (guest/guest)
+      - "${RABBIT_UI_PORT:-15672}:15672" # UI de gestión (guest/guest)
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
 
+  api:
+    build: ./api
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  subscriber-arica:
+    build: ./subscriber
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    environment:
+      CIUDAD: arica
+      LAT: "-18.4746"
+      LON: "-70.29792"
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      API_URL: http://api:8000
+
+  subscriber-coquimbo:
+    build: ./subscriber
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    environment:
+      CIUDAD: coquimbo
+      LAT: "-29.95332"
+      LON: "-71.33947"
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      API_URL: http://api:8000
+
+  subscriber-valparaiso:
+    build: ./subscriber
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    environment:
+      CIUDAD: valparaiso
+      LAT: "-33.036"
+      LON: "-71.62963"
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      API_URL: http://api:8000
+
+  subscriber-concepcion:
+    build: ./subscriber
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    environment:
+      CIUDAD: concepcion
+      LAT: "-36.82699"
+      LON: "-73.04977"
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      API_URL: http://api:8000
+
+  subscriber-punta-arenas:
+    build: ./subscriber
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    environment:
+      CIUDAD: punta_arenas
+      LAT: "-53.16282"
+      LON: "-70.90922"
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      API_URL: http://api:8000
+
   publisher:
     build: ./publisher
     depends_on:
       rabbitmq:
         condition: service_healthy
+      subscriber-arica:
+        condition: service_started
+      subscriber-coquimbo:
+        condition: service_started
+      subscriber-valparaiso:
+        condition: service_started
+      subscriber-concepcion:
+        condition: service_started
+      subscriber-punta-arenas:
+        condition: service_started
     environment:
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
-
-  # api y subscriber se agregan cuando existan api/ y subscriber/ (roles B y C).
+    # --espera da tiempo a que los subscribers declaren sus colas antes de publicar
+    command: ["--demo", "--espera", "5"]

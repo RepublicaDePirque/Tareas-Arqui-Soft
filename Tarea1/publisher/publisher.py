@@ -54,11 +54,15 @@ def main():
     parser.add_argument("--lon", type=float)
     parser.add_argument("--demo", action="store_true", help="publica los escenarios de prueba en secuencia")
     parser.add_argument("--delay", type=float, default=3.0, help="segundos entre eventos en --demo")
+    parser.add_argument("--espera", type=float, default=0.0, help="segundos a esperar antes de publicar")
     args = parser.parse_args()
 
     connection = conectar()
     channel = connection.channel()
     channel.exchange_declare(exchange=EXCHANGE, exchange_type="fanout", durable=True)
+
+    if args.espera:
+        time.sleep(args.espera)
 
     if args.demo:
         for evento in ESCENARIOS_DEMO:
