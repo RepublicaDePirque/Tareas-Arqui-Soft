@@ -1,0 +1,31 @@
+# Arquitectura 1: shortener v1 + servicio Log (gRPC), cada uno con su base.
+services:
+  log:
+    build:
+      context: .
+      dockerfile: log_service/Dockerfile
+    environment:
+      LOG_DB_PATH: /data/log.db
+    volumes:
+      - log_data:/data
+    ports:
+      - "50051:50051"
+
+  shortener:
+    build:
+      context: .
+      dockerfile: shortener_v1/Dockerfile
+    environment:
+      LOG_ADDR: log:50051
+      BASE_URL: http://localhost:8000
+      DB_PATH: /data/shortener.db   # la usará el repositorio SQLite de C
+    volumes:
+      - shortener_data:/data
+    ports:
+      - "8000:8000"
+    depends_on:
+      - log
+
+volumes:
+  log_data:
+  shortener_data:

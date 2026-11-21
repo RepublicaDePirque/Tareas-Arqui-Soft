@@ -1,7 +1,7 @@
 # Tarea 1 — INF326 Arquitectura de Software
 
 Sistema de notificación de sismos con publish-subscribe (RabbitMQ) y consulta de detalle
-por pull a un servicio HTTP (FastAPI). Todo el código está en [`Tarea1/`](Tarea1/).
+por pull a un servicio HTTP (FastAPI). Todo el código está en [`Tarea1/`](.).
 
 ## Integrantes
 
@@ -119,8 +119,8 @@ endpoints de la API (200, 404, `/health`, idempotencia, campos del schema).
 
 ## Documentación adicional
 
-- Discusión de trade-offs y Back of the Envelope: [`Tarea1/DISCUSION.md`](Tarea1/DISCUSION.md)
-- Contratos de mensajes: [`Tarea1/contracts/`](Tarea1/contracts/)
+- Discusión de trade-offs y Back of the Envelope: [`Tarea1/DISCUSION.md`](DISCUSION.md)
+- Contratos de mensajes: [`Tarea1/contracts/`](contracts/)
 
 ## Uso de IA
 

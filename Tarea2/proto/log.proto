@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package urlhit;
+
+import "google/protobuf/timestamp.proto";
+
+// Evento emitido por el shortener cada vez que se resuelve una URL corta.
+message UrlHit {
+  google.protobuf.Timestamp timestamp = 1;  // momento del acceso (UTC)
+  string url = 2;                           // URL larga a la que se redirigió
+}
+
+message LogAck {
+  bool stored = 1;
+}
+
+service Log {
+  // Almacena un evento "url hit".
+  rpc RegisterHit(UrlHit) returns (LogAck);
+}
