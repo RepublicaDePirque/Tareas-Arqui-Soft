@@ -70,8 +70,6 @@ def create_app(
 
 
 def build_default_app() -> Litestar:
-    # TODO(Integrante C): reemplazar SQLiteRepository por la capa de persistencia
-    # definitiva (misma interfaz common.repository.Repository), con DB propia de la v2.
     from common.sqlite_repository import SQLiteRepository
 
     return create_app(SQLiteRepository(DB_PATH))

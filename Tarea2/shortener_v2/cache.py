@@ -7,7 +7,7 @@ from typing import Awaitable, Callable
 class TTLCache:
     """Caché LRU con TTL, segura bajo concurrencia async (un asyncio.Lock).
 
-    Guarda solo valores hash -> long_url encontrados (no cachea 404, ver NOTAS_ARQ2.md).
+    Guarda solo valores hash -> long_url encontrados (no cachea 404, ver README.md).
     """
 
     def __init__(self, maxsize: int = 1024, ttl: float = 300.0, clock=time.monotonic) -> None:

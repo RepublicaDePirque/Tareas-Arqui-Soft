@@ -16,7 +16,7 @@ services:
       CACHE_TTL: "300"
     volumes:
       - shortener_v2_data:/data
-      - ./certs:/certs:ro
+      - ./certs:/certs:ro,z  # z: etiqueta SELinux (Fedora/RHEL)
     ports:
       - "8443:8443"
 

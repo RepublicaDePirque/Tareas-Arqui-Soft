@@ -1,10 +1,10 @@
-"""Repositorio SQLite de la tupla <id, hash, long_url>.
+"""Repositorio SQLite de la tupla <id, hash, long_url>, común a ambas arquitecturas.
 
-# TODO(Integrante C): PROVISORIO, escrito por el Integrante B solo para que la
-# arquitectura 2 tenga persistencia propia. Reemplazar por la capa de persistencia
-# definitiva respetando la interfaz `common.repository.Repository`
-# (`create(long_url) -> Entry`, `get_by_hash(hash) -> Entry | None`).
-# La v2 solo se acopla a esa interfaz (ver shortener_v2/app.py::build_default_app).
+- id correlativo desde 597652313, asignado dentro de una transacción BEGIN IMMEDIATE
+  (lock de escritura de SQLite), así que dos procesos sobre la misma BD no repiten id.
+- hash = base62(id): biyectivo, por lo que ids únicos implican hashes únicos.
+- Índices únicos sobre hash y long_url como última defensa ante colisiones.
+- Thread-safe: los shortener lo llaman con asyncio.to_thread.
 """
 from __future__ import annotations
 

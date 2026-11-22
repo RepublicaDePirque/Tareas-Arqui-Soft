@@ -8,4 +8,6 @@ COPY common/ common/
 COPY shortener_v1/ shortener_v1/
 WORKDIR /app/shortener_v1
 EXPOSE 8000
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+# Certificados montados en /certs (ver docker-compose.yml)
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000", \
+     "--ssl-certfile", "/certs/localhost.pem", "--ssl-keyfile", "/certs/localhost.key"]

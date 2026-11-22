@@ -1,8 +1,7 @@
 """Interfaz de persistencia de la tupla <id, hash, long_url>.
 
-La implementación real (SQLite con índices únicos) la entrega el Integrante C;
-mientras tanto `InMemoryRepository` permite desarrollar y probar el shortener v1.
-Ambas arquitecturas deben depender solo de `Repository`.
+La implementación usada por ambos shortener es `common.sqlite_repository.SQLiteRepository`;
+`InMemoryRepository` queda para los tests. Las arquitecturas dependen solo de `Repository`.
 """
 from __future__ import annotations
 

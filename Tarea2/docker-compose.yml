@@ -1,4 +1,5 @@
 # Arquitectura 1: shortener v1 + servicio Log (gRPC), cada uno con su base.
+# Uso: ./scripts/dev_certs.sh && docker compose up --build
 services:
   log:
     build:
@@ -17,10 +18,11 @@ services:
       dockerfile: shortener_v1/Dockerfile
     environment:
       LOG_ADDR: log:50051
-      BASE_URL: http://localhost:8000
-      DB_PATH: /data/shortener.db   # la usará el repositorio SQLite de C
+      BASE_URL: https://localhost:8000
+      DB_PATH: /data/shortener.db
     volumes:
       - shortener_data:/data
+      - ./certs:/certs:ro,z  # z: etiqueta SELinux (Fedora/RHEL)
     ports:
       - "8000:8000"
     depends_on:

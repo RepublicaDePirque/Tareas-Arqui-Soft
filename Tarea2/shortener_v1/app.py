@@ -10,12 +10,14 @@ from litestar import Litestar, Request, get, post
 from litestar.exceptions import NotFoundException, ValidationException
 from litestar.response import Redirect
 
-from common.repository import InMemoryRepository, Repository
+from common.repository import Repository
+from common.sqlite_repository import SQLiteRepository
 from log_client import LogClient
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [shortener-v1] %(message)s")
 
-BASE_URL = os.getenv("BASE_URL", "http://localhost:8000")
+BASE_URL = os.getenv("BASE_URL", "https://localhost:8000")
+DB_PATH = os.getenv("DB_PATH", "shortener_v1.db")
 
 
 def create_app(repo: Repository, log_client) -> Litestar:
@@ -45,8 +47,7 @@ def create_app(repo: Repository, log_client) -> Litestar:
 
 
 def build_default_app() -> Litestar:
-    # TODO: cambiar por el repositorio SQLite del Integrante C (DB_PATH).
-    return create_app(InMemoryRepository(), LogClient())
+    return create_app(SQLiteRepository(DB_PATH), LogClient())
 
 
 app = build_default_app() if os.getenv("SHORTENER_AUTOSTART", "1") == "1" else None

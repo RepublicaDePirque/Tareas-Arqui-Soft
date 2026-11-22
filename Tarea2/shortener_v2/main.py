@@ -3,7 +3,7 @@ import os
 
 import uvicorn
 
-# TODO(Integrante C): apuntar a los certificados definitivos (mismos nombres de variable).
+# Generados por scripts/dev_certs.sh.
 CERT = os.getenv("SSL_CERTFILE", "certs/localhost.pem")
 KEY = os.getenv("SSL_KEYFILE", "certs/localhost.key")
 

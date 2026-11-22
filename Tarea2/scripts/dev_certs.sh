@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# TODO(Integrante C): PROVISORIO. Certificado autofirmado para localhost; reemplazar
-# por el script/certificados definitivos de ambas arquitecturas (mismas rutas o
-# actualizar SSL_CERTFILE / SSL_KEYFILE).
+# Certificado autofirmado para localhost, usado por ambas arquitecturas
+# (v1 en https://localhost:8000, v2 en https://localhost:8443).
+# Deja certs/localhost.{pem,key}; los compose montan ./certs en /certs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p certs
