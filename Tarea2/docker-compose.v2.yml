@@ -1,0 +1,24 @@
+# Arquitectura 2 sola: shortener v2 (301 + rate limiter + caché) con su propia BD.
+# Uso: ./scripts/dev_certs.sh && docker compose -f docker-compose.v2.yml up --build
+services:
+  shortener_v2:
+    build:
+      context: .
+      dockerfile: shortener_v2/Dockerfile
+    environment:
+      BASE_URL: https://localhost:8443
+      DB_PATH: /data/shortener_v2.db
+      SSL_CERTFILE: /certs/localhost.pem
+      SSL_KEYFILE: /certs/localhost.key
+      RATE_LIMIT_COUNT: "10"
+      RATE_LIMIT_UNIT: minute
+      CACHE_MAXSIZE: "1024"
+      CACHE_TTL: "300"
+    volumes:
+      - shortener_v2_data:/data
+      - ./certs:/certs:ro
+    ports:
+      - "8443:8443"
+
+volumes:
+  shortener_v2_data:
