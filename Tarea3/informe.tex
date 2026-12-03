@@ -1,0 +1,266 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs,tabularx,array,longtable}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage[table]{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tcolorbox}
+\tcbuselibrary{breakable}
+
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+
+% ---------- Macros ----------
+% Marcador de contenido pendiente (B y C lo reemplazan)
+\newcommand{\pendiente}[1]{\textcolor{red}{\textbf{[PENDIENTE --- #1]}}}
+
+% ADR: \adr{id}{Título}{Estado}{Contexto}{Decisión}{Consecuencias}
+\newtcolorbox{adrbox}[2]{breakable,colback=gray!4,colframe=black!60,
+  title={#1 --- #2},fonttitle=\bfseries,left=4pt,right=4pt,top=3pt,bottom=3pt}
+\newcommand{\adr}[6]{%
+  \begin{adrbox}{#1}{#2}
+    \textbf{Estado:} #3\par
+    \textbf{Contexto:} #4\par
+    \textbf{Decisión:} #5\par
+    \textbf{Consecuencias:} #6
+  \end{adrbox}}
+
+\title{Tarea 3 --- Evaluación de la arquitectura del\\Sistema de Alerta Temprana de Sismos\\[0.3em]\large INF326 Arquitectura de Software}
+\author{%
+  Integrante A: Agustín Venegas (202273104-4)\\
+  Integrante B: \pendiente{nombre y rol USM}\\
+  Integrante C: \pendiente{nombre y rol USM}}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+%====================================================================
+\section{Introducción}
+%====================================================================
+\pendiente{Integrante C: introducción breve --- objetivo del informe, sistema evaluado, cómo se organiza el documento y reparto de secciones (A: ADRs y requisitos; B: riesgos y sensibilidad; C: propuestas).}
+
+%====================================================================
+\section{Descripción de la arquitectura actual}
+%====================================================================
+\label{sec:arq-actual}
+Esta sección resume lo que muestra el diagrama de despliegue (Figura~1 del enunciado). No se asume nada más allá de él ni del enunciado.
+
+\subsection{Elementos del diagrama}
+
+\begin{table}[h]
+\centering
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+\textbf{Tipo} & \textbf{Elemento} & \textbf{Descripción}\\
+\midrule
+Nodo & Warning Center (×2) & En la figura aparece como dos nodos: uno aloja el Notificador de Sismos y el Messaging System; el otro aloja Datos Sismos. El enunciado indica que los tres componentes están desplegados en el mismo lugar, por lo que se interpretan como un único sitio físico (ver ADR-08).\\
+Nodo & Regional Node (×5) & Arica, Coquimbo, Valparaíso, Concepción y Punta Arenas; uno por ciudad.\\
+Componente & Notificador de Sismos & Publisher: emite una notificación por cada sismo.\\
+Componente & Messaging System & Intermediario publish/subscribe entre el publisher y los subscribers.\\
+Componente & Datos Sismos & Expone el detalle del sismo mediante \texttt{http\_endpoint}.\\
+Componente & Subscriber (×5) & Uno por nodo regional; recibe las notificaciones y decide si le interesan.\\
+\bottomrule
+\end{tabularx}
+\caption{Elementos de la Figura~1.}
+\end{table}
+
+\subsection{Relaciones}
+\begin{itemize}[noitemsep]
+  \item Conexiones simples (sin estereotipo): Notificador de Sismos $-$ Messaging System, y Messaging System $-$ cada uno de los 5 subscribers. Se interpretan como el canal de publicación y de entrega de notificaciones.
+  \item Relaciones \texttt{<<use>>}: únicamente de cada subscriber hacia el \texttt{http\_endpoint} de Datos Sismos, para pedir el detalle.
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.85\textwidth]{figura1.png}
+\caption{Arquitectura actual (Figura~1 del enunciado).}
+\end{figure}
+
+\subsection{Flujo de operación}
+Un sismo ocurre, el publisher emite una notificación con información mínima al Messaging System, que la entrega a los 5 subscribers. Cada subscriber evalúa si el sismo está a menos de 500~km de su ubicación; si es así, consulta el detalle por HTTP a Datos Sismos.
+
+%====================================================================
+\section{Requisitos derivados de los concerns}
+%====================================================================
+\label{sec:requisitos}
+
+\subsection{Concerns de los stakeholders}
+\begin{description}[noitemsep]
+  \item[C1] El sistema es \emph{safety-critical}.
+  \item[C2] Uptime en régimen estacionario de 99,9997\,\% (sin contar mantenimiento).
+  \item[C3] Alta escalabilidad y tolerancia a fallos.
+  \item[C4] Resistencia a ataques externos e internos.
+\end{description}
+
+\subsection{Requisitos}
+Un uptime de 99,9997\,\% equivale a una indisponibilidad de $3\times10^{-6}$, es decir, unas 3 horas de caída por millón de horas ($\approx 95$ s por año). El enunciado menciona ``$\sim$4 h por millón de horas'' (que corresponde a 99,9996\,\%); se usa esa cifra como cota y se anota la diferencia.
+
+\begin{longtable}{@{}l p{0.45\textwidth} l l@{}}
+\toprule
+\textbf{ID} & \textbf{Requisito} & \textbf{Concern} & \textbf{Medible}\\
+\midrule
+\endhead
+R1 & Disponibilidad end-to-end (publicar, entregar y consultar detalle) de 99,9997\,\% en régimen estacionario. & C2, C1 & Sí: $\le$ 4 h/$10^6$ h\\
+R2 & Ningún componente individual (publisher, Messaging System, Datos Sismos, un nodo regional) puede, al fallar, impedir que el resto de los subscribers reciba la alerta. & C3, C2 & Sí: análisis de SPOF\\
+R3 & No se pierde ninguna notificación de sismo: entrega garantizada a cada subscriber, incluso si estaba caído al momento de publicar. & C1 & Sí: 0 eventos perdidos\\
+R4 & La notificación debe llegar a los subscribers dentro de un tiempo acotado tras ocurrir el sismo. & C1 & Sí, valor a fijar\\
+R5 & El sistema debe seguir operando de forma degradada si falla un componente (p.\,ej. el aviso llega aunque el detalle no esté disponible). & C1, C3 & Parcial\\
+R6 & El sistema debe escalar al aumentar el número de subscribers/nodos regionales sin rediseñar el publisher ni el Messaging System. & C3 & Parcial\\
+R7 & El servicio de detalle debe soportar la ráfaga de consultas simultáneas de todos los subscribers interesados tras un sismo. & C3, C2 & Sí: $N$ consultas concurrentes\\
+R8 & Una falla de sitio (p.\,ej. el Warning Center) no debe dejar al sistema completo fuera de servicio. & C2, C3 & Sí: análisis de SPOF de sitio\\
+R9 & Solo el Notificador de Sismos autorizado puede publicar eventos; un tercero no puede inyectar ni alterar alertas (autenticación e integridad). & C4, C1 & Verificable\\
+R10 & Solo subscribers autorizados pueden consumir eventos y consultar Datos Sismos (autorización, mínimo privilegio). & C4 & Verificable\\
+R11 & La comunicación entre componentes debe ir cifrada y los datos del sismo deben conservar su integridad en tránsito. & C4 & Verificable\\
+R12 & Una amenaza interna (nodo regional o operador comprometido) no debe poder afectar a los demás nodos ni emitir alertas falsas; sus acciones deben quedar auditadas. & C4 & Verificable\\
+R13 & Datos Sismos debe resistir ataques externos de saturación (DoS) sin perder disponibilidad. & C4, C2 & Parcial\\
+R14 & Debe haber monitoreo de los componentes y de la entrega, con detección de fallas para actuar dentro de la meta de disponibilidad. & C1, C2 & Parcial\\
+\bottomrule
+\caption{Requisitos derivados de los concerns.}
+\end{longtable}
+
+\subsection{Trazabilidad concern $\rightarrow$ requisito}
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}l l@{}}
+\toprule
+\textbf{Concern} & \textbf{Requisitos}\\
+\midrule
+C1 Safety-critical & R1, R3, R4, R5, R9, R14\\
+C2 Uptime 99,9997\,\% & R1, R2, R7, R8, R13, R14\\
+C3 Escalabilidad y tolerancia a fallos & R2, R5, R6, R7, R8\\
+C4 Ataques externos e internos & R9, R10, R11, R12, R13\\
+\bottomrule
+\end{tabular}
+\caption{Cobertura de los concerns por los requisitos.}
+\end{table}
+
+%====================================================================
+\section{ADRs de la arquitectura actual}
+%====================================================================
+\label{sec:adrs}
+Cada ADR registra una decisión que se desprende del diagrama o del enunciado. El campo \emph{Consecuencias} describe efectos de la decisión tal como son; su evaluación frente a los requisitos corresponde a la Sección~\ref{sec:evaluacion}.
+
+\adr{ADR-01}{Estilo de comunicación publish/subscribe mediante un Messaging System}{Vigente.}
+{El publisher debe avisar de cada sismo a 5 nodos regionales distribuidos geográficamente.}
+{Publisher y subscribers no se comunican directamente: usan un Messaging System intermedio (conexiones a través del Messaging System en la Figura~1).}
+{Desacopla productor y consumidores en identidad y tiempo: el publisher no conoce a los subscribers y agregar uno no modifica al publisher. Introduce un componente intermedio del que depende todo el flujo de alertas (ver ADR-05).}
+
+\adr{ADR-02}{Notificación liviana (evento de mínima información)}{Vigente.}
+{El evento viaja por el Messaging System a todos los subscribers, aunque la mayoría no se interese.}
+{El publisher emite solo lo necesario para identificar el sismo y decidir interés, sin el detalle completo.}
+{Mensajes pequeños que reducen la carga del Messaging System. El detalle (magnitud, hora, profundidad) no viaja en el evento, por lo que depende del ADR-03. Hay una única fuente de verdad para el detalle.}
+
+\adr{ADR-03}{Patrón \emph{notify + fetch}: el detalle se obtiene por HTTP desde Datos Sismos}{Vigente.}
+{Los subscribers interesados necesitan los datos completos del sismo, que la notificación liviana no contiene.}
+{Cada subscriber interesado consulta el \texttt{http\_endpoint} de Datos Sismos (relación \texttt{<<use>>} subscriber $\rightarrow$ Datos Sismos) con el identificador del sismo.}
+{Agrega una consulta extra (latencia) y un acoplamiento temporal: el detalle solo se obtiene si Datos Sismos está disponible al consultar. Tras un sismo, la carga sobre Datos Sismos crece con el número de subscribers interesados, no con el de sismos.}
+
+\adr{ADR-04}{Filtrado de interés en el subscriber (distancia $<$ 500\,km)}{Vigente.}
+{No todos los nodos regionales deben reaccionar a todos los sismos; el enunciado define el interés como distancia menor a 500\,km a la ubicación del subscriber.}
+{Cada subscriber calcula la distancia entre su ubicación y el epicentro y consulta el detalle solo si es menor al umbral. El enunciado indica que es el subscriber quien determina el interés, por lo que el Messaging System no filtra por ubicación.}
+{El filtro vive en un único código parametrizado por ubicación y evita consultas inútiles a Datos Sismos. A cambio, cada subscriber recibe y evalúa eventos que descarta. El umbral de 500\,km queda fijo en el subscriber.}
+
+\adr{ADR-05}{Un único Messaging System}{Vigente.}
+{El diagrama muestra un solo Messaging System en el Warning Center.}
+{Todo el tráfico de notificaciones pasa por una única instancia del Messaging System.}
+{Simplifica el despliegue y no requiere coordinación entre réplicas. Es un punto único de falla: si cae, ningún subscriber se entera de nuevos sismos.}
+
+\adr{ADR-06}{Un único Notificador de Sismos (publisher)}{Vigente.}
+{El diagrama muestra un solo publisher.}
+{Una sola instancia es la fuente de todas las notificaciones.}
+{Simplicidad y una única fuente de eventos (sin duplicados ni conflictos). Es un punto único de falla: si el publisher cae, no se emite ninguna alerta aunque el resto del sistema esté sano.}
+
+\adr{ADR-07}{Un único servicio HTTP para el detalle (Datos Sismos)}{Vigente.}
+{El diagrama muestra un solo componente Datos Sismos con un \texttt{http\_endpoint}.}
+{Todos los subscribers consultan la misma instancia; no se indican réplicas, balanceador ni caché.}
+{Una sola fuente de verdad y despliegue simple. Es punto único de falla del detalle y cuello de botella ante ráfagas de consultas simultáneas tras un sismo grande.}
+
+\adr{ADR-08}{Publisher, Messaging System y Datos Sismos desplegados en el mismo lugar (Warning Center)}{Vigente.}
+{El diagrama agrupa los tres componentes en el nodo Warning Center.}
+{La parte central del sistema se aloja en un único sitio. La figura dibuja dos nodos ``Warning Center'' (publisher y Messaging System en uno; Datos Sismos en otro), pero el enunciado los ubica en el mismo lugar; se adopta esa lectura.}
+{Baja latencia y operación simple entre los tres componentes. Una falla del sitio (energía, red, desastre) deja al sistema completo sin emitir alertas ni entregar detalle, y los 5 nodos regionales dependen de ese único sitio. Además concentra la superficie de ataque y los privilegios.}
+
+\adr{ADR-09}{Un subscriber por nodo regional (5 nodos, uno por ciudad)}{Vigente.}
+{El sistema debe avisar en Arica, Coquimbo, Valparaíso, Concepción y Punta Arenas.}
+{Cada nodo regional ejecuta un subscriber con su propia ubicación; no hay réplicas por nodo.}
+{La lógica local de cada ciudad es independiente: la falla de un nodo no afecta a los otros. Cada nodo es, sin embargo, único para su ciudad. El número de nodos define la ráfaga sobre Datos Sismos (ADR-03, ADR-07) y se escala agregando nodos sin tocar al publisher.}
+
+\adr{ADR-10}{Subscribers acoplados a Datos Sismos vía \texttt{<<use>>} directo}{Vigente.}
+{Los subscribers necesitan el detalle en el momento de la alerta y la Figura~1 los conecta directamente al \texttt{http\_endpoint}.}
+{La consulta es directa, sin intermediarios (proxy, caché, \emph{gateway}) entre subscriber y Datos Sismos.}
+{Bajo acoplamiento en el código (solo conocer una URL) pero fuerte acoplamiento en disponibilidad: sin Datos Sismos, ningún subscriber completa el procesamiento. Las consultas repetidas al mismo sismo no se amortiguan.}
+
+\adr{ADR-11}{Datos Sismos expuesto como endpoint HTTP sin mecanismos de seguridad indicados}{Vigente.}
+{El diagrama muestra el \texttt{http\_endpoint} sin indicar autenticación, cifrado, control de acceso ni límite de peticiones.}
+{Se asume lo que muestra el diagrama: un endpoint HTTP, sin elementos de seguridad ni de protección ante sobrecarga representados.}
+{Simple de consumir. Si no hay seguridad, el endpoint puede ser consultado o saturado por terceros y las respuestas podrían ser alteradas en tránsito. Tampoco se muestran seguridad ni autenticación para el Messaging System ni para el publisher; la ausencia de estos elementos en el diagrama se trata como ausencia de la decisión.}
+
+\subsection{Resumen ADR $\leftrightarrow$ concern}
+\begin{table}[h]
+\centering
+\begin{tabularx}{\textwidth}{@{}l X c c c c@{}}
+\toprule
+\textbf{ADR} & \textbf{Decisión} & \textbf{C1} & \textbf{C2} & \textbf{C3} & \textbf{C4}\\
+\midrule
+ADR-01 & Pub/sub con Messaging System & $\bullet$ & & $\bullet$ & \\
+ADR-02 & Notificación liviana & $\bullet$ & & $\bullet$ & \\
+ADR-03 & \emph{Notify + fetch} por HTTP & $\bullet$ & $\bullet$ & $\bullet$ & \\
+ADR-04 & Filtrado en el subscriber (500\,km) & & & $\bullet$ & \\
+ADR-05 & Un único Messaging System & $\bullet$ & $\bullet$ & $\bullet$ & $\bullet$\\
+ADR-06 & Un único publisher & $\bullet$ & $\bullet$ & $\bullet$ & $\bullet$\\
+ADR-07 & Un único Datos Sismos & $\bullet$ & $\bullet$ & $\bullet$ & $\bullet$\\
+ADR-08 & Núcleo en un solo sitio & $\bullet$ & $\bullet$ & $\bullet$ & $\bullet$\\
+ADR-09 & Un subscriber por nodo regional & & $\bullet$ & $\bullet$ & $\bullet$\\
+ADR-10 & Acoplamiento directo a Datos Sismos & $\bullet$ & $\bullet$ & $\bullet$ & \\
+ADR-11 & Endpoint HTTP sin seguridad indicada & $\bullet$ & $\bullet$ & & $\bullet$\\
+\bottomrule
+\end{tabularx}
+\caption{Concerns que afecta cada ADR ($\bullet$ = la decisión incide en el concern). El sentido del efecto (apoya o no) se evalúa en la Sección~\ref{sec:evaluacion}.}
+\end{table}
+
+%====================================================================
+\section{Evaluación de decisiones}
+%====================================================================
+\label{sec:evaluacion}
+\pendiente{Integrante B: matriz ADR $\times$ requisito (apoya / no apoya / neutral) con justificación, separando decisiones adecuadas y riesgosas. Referenciar ADR-xx y R-x de las secciones~\ref{sec:adrs} y~\ref{sec:requisitos}.}
+
+\subsection{Matriz ADR $\times$ requisito}
+\pendiente{Integrante B}
+
+\subsection{Decisiones adecuadas}
+\pendiente{Integrante B}
+
+\subsection{Decisiones riesgosas (puntos de riesgo)}
+\pendiente{Integrante B: lista priorizada, con ADR-xx y R-x.}
+
+%====================================================================
+\section{Puntos de sensibilidad}
+%====================================================================
+\label{sec:sensibilidad}
+\pendiente{Integrante B: decisiones o parámetros cuyo cambio afecta fuertemente un atributo de calidad, indicando qué atributo y por qué. (Opcional: distinguir \emph{trade-offs}.)}
+
+%====================================================================
+\section{Decisiones mejoradas}
+%====================================================================
+\label{sec:mejoras}
+\pendiente{Integrante C: ADR-M1\ldots ADR-Mn, uno por cada punto de riesgo relevante de la Sección~\ref{sec:evaluacion}. Para cada uno: ADR que reemplaza o modifica, riesgo que mitiga, requisito que ayuda a cumplir y trade-offs. Usar la macro \texttt{\textbackslash adr} (ver definición en el preámbulo), con argumentos id, título, estado, contexto, decisión y consecuencias.}
+
+\subsection{Cobertura de riesgos y verificación de sensibilidad}
+\pendiente{Integrante C: tabla riesgo $\rightarrow$ ADR-M que lo mitiga, e indicar que las propuestas no rompen los puntos de sensibilidad.}
+
+\subsection{Diagrama de despliegue propuesto}
+\pendiente{Integrante C (opcional): diagrama en estilo UML de la Figura~1.}
+
+%====================================================================
+\section{Conclusiones}
+%====================================================================
+\pendiente{Integrante C: conclusiones breves.}
+
+\end{document}
