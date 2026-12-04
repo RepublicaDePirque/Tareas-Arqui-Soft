@@ -229,22 +229,75 @@ ADR-11 & Endpoint HTTP sin seguridad indicada & $\bullet$ & $\bullet$ & & $\bull
 \section{Evaluación de decisiones}
 %====================================================================
 \label{sec:evaluacion}
-\pendiente{Integrante B: matriz ADR $\times$ requisito (apoya / no apoya / neutral) con justificación, separando decisiones adecuadas y riesgosas. Referenciar ADR-xx y R-x de las secciones~\ref{sec:adrs} y~\ref{sec:requisitos}.}
+Cada ADR de la Sección~\ref{sec:adrs} se contrasta con los requisitos de la Sección~\ref{sec:requisitos}. Una decisión \emph{apoya} un requisito si contribuye a su logro, \emph{no apoya} (punto de riesgo) si lo pone en riesgo, y es \emph{neutral} si no incide en él. Las decisiones que no apoyan al menos un requisito se arrastran como puntos de riesgo a la Subsección~\ref{sub:riesgos}.
 
 \subsection{Matriz ADR $\times$ requisito}
-\pendiente{Integrante B}
+\label{sub:matriz}
+En la matriz $+$ indica que la decisión apoya el requisito, $-$ que no lo apoya (punto de riesgo) y una celda vacía que es neutral o no aplica.
+
+{\scriptsize
+\begin{longtable}{@{}l*{14}{c}@{}}
+\toprule
+\textbf{ADR} & R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ADR} & R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14\\
+\midrule
+\endhead
+ADR-01 & & & & & & $+$ & & & & & & & & \\
+ADR-02 & & & & $+$ & & $+$ & & & & & & & & \\
+ADR-03 & $-$ & & & & $+$ & & $-$ & & & & & & & \\
+ADR-04 & & & & & & $+$ & $+$ & & & & & & & \\
+ADR-05 & $-$ & $-$ & $-$ & & & & & $-$ & & & & & & \\
+ADR-06 & $-$ & $-$ & $-$ & & & & & & & & & & & \\
+ADR-07 & $-$ & $-$ & & & & & $-$ & & & & & & $-$ & \\
+ADR-08 & $-$ & $-$ & & & & & & $-$ & & & & $-$ & & \\
+ADR-09 & & $+$ & & & & $+$ & & & & & & & & \\
+ADR-10 & & & & & & & $-$ & & & & & & $-$ & \\
+ADR-11 & & & & & & & & & $-$ & $-$ & $-$ & $-$ & $-$ & \\
+\bottomrule
+\caption{Clasificación de cada ADR frente a los requisitos ($+$ apoya, $-$ no apoya/riesgo, vacío neutral).}
+\end{longtable}
+}
+
+Ningún ADR actual apoya R3 (entrega garantizada / durabilidad), R4 (latencia acotada) ni R14 (monitoreo y detección de fallas): son requisitos \emph{no cubiertos} por decisión alguna, lo que constituye en sí un riesgo por omisión (ver Subsección~\ref{sub:riesgos}).
 
 \subsection{Decisiones adecuadas}
-\pendiente{Integrante B}
+\label{sub:adecuadas}
+\begin{description}[leftmargin=1.4cm,style=nextline]
+  \item[ADR-01] El estilo pub/sub desacopla al publisher de los subscribers: agregar un nodo regional no obliga a modificar al publisher, lo que apoya la escalabilidad del número de consumidores (R6).
+  \item[ADR-02] La notificación liviana reduce el tamaño de los mensajes que circulan por el Messaging System, lo que baja su carga y favorece el escalamiento del bus (R6) y una entrega más rápida de la alerta (R4).
+  \item[ADR-03] Separar la notificación del detalle (\emph{notify + fetch}) permite que la alerta llegue aunque Datos Sismos no esté disponible: el aviso y el detalle fallan de forma independiente, lo que habilita una operación degradada (R5). Esta misma decisión, sin embargo, introduce riesgos sobre R1 y R7 (ver más abajo).
+  \item[ADR-04] Filtrar por distancia ($<$500\,km) en el subscriber evita que nodos no interesados consulten el detalle, reduciendo la carga sobre Datos Sismos (R7) y manteniendo el escalamiento por nodo (R6).
+  \item[ADR-09] Un subscriber independiente por nodo regional aísla las fallas: la caída de un nodo no impide que los demás reciban y procesen la alerta (R2), y se agregan nodos sin tocar al publisher (R6).
+\end{description}
 
 \subsection{Decisiones riesgosas (puntos de riesgo)}
-\pendiente{Integrante B: lista priorizada, con ADR-xx y R-x.}
+\label{sub:riesgos}
+Lista priorizada (de mayor a menor impacto sobre los concerns \emph{safety-critical} y de disponibilidad). Cada punto referencia el/los ADR de origen y los requisitos que no se apoyan.
+
+\begin{enumerate}[label=\textbf{PR\arabic*.},leftmargin=1.1cm]
+  \item \textbf{Puntos únicos de falla en el núcleo} (ADR-05, ADR-06, ADR-07). El Messaging System, el publisher y Datos Sismos son instancias únicas sin redundancia. La caída de cualquiera deja al sistema sin emitir alertas, sin entregarlas o sin detalle. No apoya R1, R2 ni R3; para el publisher y el bus, su caída implica además pérdida de la notificación (R3).
+  \item \textbf{Sitio único (Warning Center)} (ADR-08). Los tres componentes centrales están en un solo lugar: una falla de sitio (energía, red, desastre) tumba el sistema completo y los 5 nodos dependen de él. No apoya R8 (ni R1/R2) y concentra la superficie de ataque y los privilegios (afecta R12).
+  \item \textbf{Datos Sismos como cuello de botella y sin amortiguación} (ADR-07, ADR-10). Una única instancia sin réplicas, balanceo ni caché debe absorber la ráfaga de consultas simultáneas tras un sismo grande, y las consultas repetidas del mismo sismo no se reutilizan. No apoya R7 ni R13.
+  \item \textbf{Canal y endpoint sin seguridad} (ADR-11). El \texttt{http\_endpoint} (y, por omisión, el Messaging System y el publisher) no muestran autenticación, autorización, cifrado ni límite de peticiones. No apoya R9, R10, R11, R12 ni R13: permite inyección/alteración de alertas, consumo no autorizado del detalle, interceptación en tránsito y saturación (DoS).
+  \item \textbf{Acoplamiento de disponibilidad por \emph{notify + fetch}} (ADR-03, ADR-10). El procesamiento del subscriber solo se completa si Datos Sismos responde al consultar; sin él no hay detalle. No apoya R1 (disponibilidad end-to-end) y agrava la presión sobre R7.
+  \item \textbf{Requisitos de garantía y observabilidad no cubiertos} (omisión; sin ADR). Ninguna decisión actual asegura entrega garantizada/durabilidad (R3), latencia acotada de la notificación (R4) ni monitoreo con detección de fallas (R14), todos ligados al carácter \emph{safety-critical} y a la meta de disponibilidad.
+\end{enumerate}
 
 %====================================================================
 \section{Puntos de sensibilidad}
 %====================================================================
 \label{sec:sensibilidad}
-\pendiente{Integrante B: decisiones o parámetros cuyo cambio afecta fuertemente un atributo de calidad, indicando qué atributo y por qué. (Opcional: distinguir \emph{trade-offs}.)}
+Un punto de sensibilidad es una decisión o parámetro cuyo cambio modifica fuertemente un atributo de calidad. Se marcan como \emph{trade-off} los que empujan a dos atributos en direcciones opuestas.
+
+\begin{description}[leftmargin=1.4cm,style=nextline]
+  \item[PS1 --- Umbral de 500\,km (ADR-04).] \emph{Trade-off.} Es el parámetro que define qué subscribers consultan el detalle. Bajarlo reduce cobertura y puede dejar fuera nodos realmente afectados (degrada el atributo \emph{safety-critical}, C1); subirlo amplía la cobertura pero multiplica las consultas concurrentes a Datos Sismos (degrada disponibilidad/rendimiento, R7). Un cambio pequeño en el umbral desplaza con fuerza ambos atributos en sentidos contrarios.
+  \item[PS2 --- Tamaño del evento ``mínimo'' (ADR-02).] \emph{Trade-off.} Define cuánta información viaja en la notificación. Enriquecerlo reduce o elimina los \emph{fetch} a Datos Sismos (alivia R7) pero aumenta la carga del Messaging System y el tráfico a todos los subscribers, incluidos los no interesados (afecta R6); reducirlo hace lo inverso. El punto de corte entre ``notificar'' y ``consultar'' es muy sensible para la carga del sistema.
+  \item[PS3 --- Número de subscribers/nodos interesados (ADR-09 sobre ADR-07).] El número de nodos que consultan simultáneamente tras un sismo grande determina directamente la ráfaga sobre la única instancia de Datos Sismos. Como no hay réplicas ni caché (ADR-07, ADR-10), el atributo de disponibilidad/rendimiento (R7, R13) es muy sensible a este número: crecer de 5 a muchos más nodos puede saturar el servicio sin tocar ninguna otra decisión.
+  \item[PS4 --- Ubicación común en el Warning Center (ADR-08).] El número de sitios donde se despliega el núcleo es el parámetro que gobierna la disponibilidad ante fallas de sitio (R8) y la superficie de ataque (C4). Pasar de un sitio a dos o más cambia de forma abrupta la tolerancia a fallos de sitio; mantenerlo en uno concentra todo el riesgo. Es el punto de mayor apalancamiento sobre R8 y R1.
+\end{description}
 
 %====================================================================
 \section{Decisiones mejoradas}
