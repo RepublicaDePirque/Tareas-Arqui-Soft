@@ -1,8 +1,8 @@
-\documentclass[11pt,a4paper]{article}
+\documentclass[10pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[spanish,es-tabla]{babel}
-\usepackage[margin=2.5cm]{geometry}
+\usepackage[spanish,es-tabla,es-noquoting]{babel}
+\usepackage[margin=2.2cm]{geometry}
 \usepackage{booktabs,tabularx,array,longtable}
 \usepackage{enumitem}
 \usepackage{graphicx}
@@ -10,6 +10,9 @@
 \usepackage[hidelinks]{hyperref}
 \usepackage{tcolorbox}
 \tcbuselibrary{breakable}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,calc,arrows.meta}
 
 \setlength{\parskip}{0.5em}
 \setlength{\parindent}{0pt}
@@ -19,7 +22,7 @@
 \newcommand{\pendiente}[1]{\textcolor{red}{\textbf{[PENDIENTE --- #1]}}}
 
 % ADR: \adr{id}{Título}{Estado}{Contexto}{Decisión}{Consecuencias}
-\newtcolorbox{adrbox}[2]{breakable,colback=gray!4,colframe=black!60,
+\newtcolorbox{adrbox}[2]{breakable,colback=blue!5,colframe=blue!55!black,
   title={#1 --- #2},fonttitle=\bfseries,left=4pt,right=4pt,top=3pt,bottom=3pt}
 \newcommand{\adr}[6]{%
   \begin{adrbox}{#1}{#2}
@@ -28,12 +31,22 @@
     \textbf{Decisión:} #5\par
     \textbf{Consecuencias:} #6
   \end{adrbox}}
+% ADRs de las decisiones mejoradas (verde)
+\newtcolorbox{adrmbox}[2]{breakable,colback=green!6,colframe=green!45!black,
+  title={#1 --- #2},fonttitle=\bfseries,left=4pt,right=4pt,top=3pt,bottom=3pt}
+\newcommand{\adrm}[6]{%
+  \begin{adrmbox}{#1}{#2}
+    \textbf{Estado:} #3\par
+    \textbf{Contexto:} #4\par
+    \textbf{Decisión:} #5\par
+    \textbf{Consecuencias:} #6
+  \end{adrmbox}}
 
 \title{Tarea 3 --- Evaluación de la arquitectura del\\Sistema de Alerta Temprana de Sismos\\[0.3em]\large INF326 Arquitectura de Software}
 \author{%
-  Integrante A: Agustín Venegas (202273104-4)\\
-  Integrante B: \pendiente{nombre y rol USM}\\
-  Integrante C: \pendiente{nombre y rol USM}}
+  Agustín Venegas (202273104-4)\\
+  Giuseppe Queirolo (202273112-5)\\
+  Pía Correa (202273042-0)}
 \date{\today}
 
 \begin{document}
@@ -44,7 +57,9 @@
 %====================================================================
 \section{Introducción}
 %====================================================================
-\pendiente{Integrante C: introducción breve --- objetivo del informe, sistema evaluado, cómo se organiza el documento y reparto de secciones (A: ADRs y requisitos; B: riesgos y sensibilidad; C: propuestas).}
+Este informe evalúa la arquitectura actualmente implementada del sistema de alerta temprana de sismos (Figura~1 del enunciado) frente a los concerns de los stakeholders: sistema \emph{safety-critical}, uptime de 99,9997\,\%, alta escalabilidad y tolerancia a fallos, y resistencia a ataques externos e internos. Como lo exige el enunciado, el análisis de la arquitectura actual no supone nada más allá de lo representado en el diagrama; lo que éste no muestra (replicación, autenticación, cifrado, reintentos) se trata como ausencia de decisión.
+
+El documento se organiza así: la Sección~\ref{sec:arq-actual} describe la arquitectura; la~\ref{sec:requisitos} deriva requisitos medibles (R1--R14); la~\ref{sec:adrs} levanta las decisiones vigentes como ADRs (ADR-01 a ADR-11); la~\ref{sec:evaluacion} las clasifica como adecuadas o riesgosas y prioriza los puntos de riesgo (PR1--PR6); la~\ref{sec:sensibilidad} identifica los puntos de sensibilidad (PS1--PS4); y la~\ref{sec:mejoras} propone decisiones mejoradas (ADR-M1 a ADR-M7), con su trazabilidad y un diagrama de despliegue propuesto. Las secciones de requisitos y ADRs fueron elaboradas por Agustín Venegas, la evaluación y la sensibilidad por Giuseppe Queirolo, y las propuestas, la introducción y las conclusiones por Pía Correa.
 
 %====================================================================
 \section{Descripción de la arquitectura actual}
@@ -303,17 +318,125 @@ Un punto de sensibilidad es una decisión o parámetro cuyo cambio modifica fuer
 \section{Decisiones mejoradas}
 %====================================================================
 \label{sec:mejoras}
-\pendiente{Integrante C: ADR-M1\ldots ADR-Mn, uno por cada punto de riesgo relevante de la Sección~\ref{sec:evaluacion}. Para cada uno: ADR que reemplaza o modifica, riesgo que mitiga, requisito que ayuda a cumplir y trade-offs. Usar la macro \texttt{\textbackslash adr} (ver definición en el preámbulo), con argumentos id, título, estado, contexto, decisión y consecuencias.}
+%====================================================================
+Para cada punto de riesgo de la Sección~\ref{sec:evaluacion} se propone una decisión mejorada (ADR-M), el riesgo PR6 se atiende con dos, una de entrega garantizada y otra de observabilidad. Algunas reemplazan decisiones actuales y otras las modifican o cubren omisiones, y cada ADR-M lo indica en su campo \emph{Estado}, junto con el riesgo que mitiga y los requisitos que apoya. Las tecnologías nombradas son ejemplos de implementación lo que se propone explícitamente es el patrón.
+
+\subsection{Presupuesto de disponibilidad}
+Con $A_{\text{obj}} = 0{,}999997$, la arquitectura actual es una cadena en serie de tres componentes únicos en un solo sitio, en el caso de ser iguales, cada uno debería alcanzar $\sqrt[3]{0{,}999997}\approx 99{,}9999$\,\%, o seis nueves, valor poco realista sin redundancia. Con dos sitios activo-activo independientes, $A = 1-(1-a_s)^2 \ge 0{,}999997$ exige solo $a_s \ge 1-\sqrt{3\times10^{-6}} \approx 99{,}83$\,\% por sitio. Este resultado es un valor de referencia, es decir, asume que los dos sitios fallan de forma independiente y que el cambio de uno a otro es instantáneo, condiciones que ADR-M2 busca acercar al elegir regiones distintas y operar ambos sitios a la vez.
+
+\adrm{ADR-M1}{Núcleo redundante en cada sitio: publishers y cluster de mensajería}
+{Propuesta. \textbf{Reemplaza} ADR-05 y ADR-06. \textbf{Mitiga} PR1. \textbf{Apoya} R1, R2, R3.}
+{Publisher y Messaging System son instancias únicas, y la caída de uno impide emitir o entregar alertas.}
+{En cada sitio, al menos dos Notificadores activos y un cluster Apache Kafka de tres brokers, con replicación 3, \texttt{min.insync.replicas=2} y \texttt{acks=all}. Cada sismo lleva un ID determinista, igual para todos los publishers que lo detecten.}
+{Elimina los SPOF dentro del sitio y tolera la caída de un broker sin perder mensajes. Implica más costo y operación, y los publishers redundantes pueden duplicar eventos, lo que exige la idempotencia de ADR-M6.}
+
+\adrm{ADR-M2}{Dos Warning Center activo-activo en regiones distintas}
+{Propuesta. \textbf{Reemplaza} ADR-08. \textbf{Mitiga} PR2 y refuerza PR1. \textbf{Apoya} R1, R2, R8, R12.}
+{Los componentes centrales están en un solo sitio, por lo que una falla de sitio deja al sistema sin alertas.}
+{Dos Warning Center equivalentes, con la pila de ADR-M1 y M3, en regiones, redes y suministros eléctricos distintos, ambos sirviendo tráfico. Los topics de Kafka se replican entre clusters con MirrorMaker~2, igual que el detalle de los sismos, y cada subscriber se conecta a los dos sitios.}
+{Conmutación casi inmediata, sin gastar el presupuesto de ${\approx}95$\,s/año. La replicación es asíncrona, por lo que la consistencia es eventual, y ante una partición ambos siguen operando y los duplicados se absorben por ID, como define ADR-M6. El costo de infraestructura se duplica.}
+
+\adrm{ADR-M3}{Datos Sismos escalable: réplicas, balanceador y caché}
+{Propuesta. \textbf{Reemplaza} ADR-07 y modifica ADR-10. \textbf{Mitiga} PR3. \textbf{Apoya} R6, R7, R13.}
+{Una única instancia debe absorber la ráfaga de consultas tras un sismo grande, sin réplicas ni caché.}
+{Por sitio, al menos dos réplicas sin estado tras un balanceador NGINX o HAProxy y PostgreSQL con réplicas de lectura. Como el detalle de un sismo casi no cambia, se cachea por ID con Redis y cabeceras \texttt{Cache-Control} y \texttt{ETag}: $N$ subscribers que piden el mismo sismo generan una sola lectura.}
+{La carga deja de crecer con el número de subscribers y el servicio escala horizontalmente. Un caché puede servir un detalle desactualizado ante una revisión, lo que se mitiga con TTL corto y revisión en el \texttt{ETag}.}
+
+\adrm{ADR-M4}{Evento enriquecido y degradación segura}
+{Propuesta. \textbf{Modifica} ADR-02, 03 y 10, y mantiene ADR-04. \textbf{Mitiga} PR5. \textbf{Apoya} R1, R4, R5.}
+{El evento mínimo no permite alertar sin consultar a Datos Sismos y, si éste falla, el subscriber no completa su procesamiento.}
+{El evento incluye ID, hora, epicentro, magnitud y una firma digital, definida en ADR-M5. El subscriber aplica el filtro de 500\,km y alerta de inmediato sin esperar a Datos Sismos, y la consulta HTTP pasa a ser complementaria, con \emph{timeout} corto, reintentos con \emph{backoff} y \emph{circuit breaker}. Si el evento es auténtico pero incompleto, se alerta en lugar de descartar.}
+{La alerta no depende de Datos Sismos: una falla degrada el detalle, no el aviso. Se aceptan falsas alarmas frente a una alerta omitida. El evento deja de ser mínimo, lo que afecta a PS2, aunque sigue siendo de unos cientos de bytes.}
+
+\adrm{ADR-M5}{Seguridad en profundidad: mTLS, firma, autorización, límites de tasa y auditoría}
+{Propuesta. \textbf{Reemplaza} ADR-11. \textbf{Mitiga} PR4 y aporta a PR2 y PR3. \textbf{Apoya} R9--R13.}
+{No hay autenticación, cifrado, autorización ni límites de tasa: son posibles alertas falsas, lectura no autorizada, interceptación y saturación.}
+{(1) mTLS entre componentes con CA interna. (2) Cada evento lo firma el Notificador con Ed25519 y los subscribers verifican antes de alertar. (3) ACLs por tópico e identidad: los subscribers solo leen y no publican. (4) \emph{Rate limiting} y anti-DoS en el balanceador. (5) Auditoría centralizada e inmutable. (6) Separación de funciones: claves de firma en un KMS fuera del alcance de operadores y doble aprobación de cambios críticos.}
+{Un tercero o un nodo comprometido no puede emitir alertas válidas ni salirse de su rol, y lo interno queda trazado. Costo operativo por la rotación de certificados y claves, y si se compromete la clave de firma, se necesita un procedimiento de revocación rápido.}
+
+\adrm{ADR-M6}{Entrega garantizada y recuperación de fallas}
+{Propuesta. \textbf{Nueva}, cubre una omisión. \textbf{Mitiga} PR6, en su parte de garantías. \textbf{Apoya} R2, R3, R5.}
+{Nada asegura que una notificación no se pierda ni que un subscriber caído durante un sismo se entere después.}
+{(1) \emph{Buzón durable}: eventos persistidos y replicados en Kafka, un \emph{consumer group} por subscriber, \emph{offset} confirmado solo tras procesar, lo que da entrega \emph{at-least-once}. (2) \emph{Deduplicación}: productor idempotente y, como garantía definitiva, cada subscriber descarta IDs ya procesados. (3) \emph{Recuperación}: al reconectarse, retoma desde su último \emph{offset} y consulta a Datos Sismos por los sismos posteriores a su último ID, y las alertas muy atrasadas se marcan como tardías.}
+{Un nodo caído recibe el aviso al volver y los duplicados no repiten alertas. Exige procesamiento idempotente y que Datos Sismos ofrezca ``sismos desde el ID $x$''. Logra un efecto de \emph{una sola vez} sin la complejidad de \emph{exactly-once}.}
+
+\adrm{ADR-M7}{Observabilidad y latencia de notificación acotada}
+{Propuesta. \textbf{Nueva}, cubre una omisión. \textbf{Mitiga} PR6, en su parte de observabilidad. \textbf{Apoya} R1, R4, R14.}
+{No hay monitoreo ni cota de tiempo entre el sismo y la alerta, y sin detección rápida no se cumple la meta de disponibilidad.}
+{Prometheus, Alertmanager y Grafana con \emph{health checks} por componente y sitio. SLO de latencia extremo a extremo, y como referencia, p99 $\le$ 5\,s, a fijar con los stakeholders según R4. Un \emph{heartbeat} sintético periódico, que es un evento firmado de prueba sin alerta real, verifica toda la cadena, y su ausencia dispara una alarma.}
+{Las fallas, incluida la pérdida silenciosa de entregas, se detectan antes de un sismo real. El evento de prueba debe distinguirse sin ambigüedad de uno real, y el monitoreo debe ser redundante en ambos sitios.}
 
 \subsection{Cobertura de riesgos y verificación de sensibilidad}
-\pendiente{Integrante C: tabla riesgo $\rightarrow$ ADR-M que lo mitiga, e indicar que las propuestas no rompen los puntos de sensibilidad.}
+\begin{table}[h]
+\centering
+\begin{tabularx}{\textwidth}{@{}p{4.3cm} l l X@{}}
+\toprule
+\textbf{Riesgo} & \textbf{ADR-M} & \textbf{Reemplaza/modifica} & \textbf{Requisitos que apoya}\\
+\midrule
+PR1 SPOF en el núcleo & M1, M2 & ADR-05, 06, 08 & R1, R2, R3\\
+PR2 Sitio único & M2 & ADR-08 & R1, R2, R8\\
+PR3 Cuello de botella en Datos Sismos & M3, M5 & ADR-07, 10 & R7, R13, R6\\
+PR4 Sin seguridad & M5 & ADR-11 & R9, R10, R11, R12, R13\\
+PR5 Acoplamiento \emph{notify + fetch} & M4, M3 & ADR-02, 03, 10 & R1, R5, R4\\
+PR6 Garantías y observabilidad no cubiertas & M6, M7 & nuevas & R3, R4, R5, R14\\
+\bottomrule
+\end{tabularx}
+\caption{Trazabilidad riesgo $\rightarrow$ decisión mejorada. Cada uno de los seis puntos de riesgo queda cubierto por al menos una ADR-M.}
+\end{table}
+
+Los requisitos R1 a R14 quedan cubiertos por al menos una propuesta, y R3, R4 y R14 dejan de ser omisiones. Sobre los puntos de sensibilidad:
+\begin{description}[leftmargin=1.4cm,style=nextline]
+  \item[PS1 --- Umbral de 500\,km.] El filtro se evalúa localmente con el evento enriquecido de ADR-M4, por lo que subir el umbral ya no multiplica las consultas críticas, y la ráfaga restante la absorbe el caché de ADR-M3. Pasa a ser un parámetro versionado y auditado según ADR-M5.
+  \item[PS2 --- Tamaño del evento.] ADR-M4 lo modifica a propósito: un evento algo mayor a cambio de que la alerta no dependa del \emph{fetch}. Trade-off explícito: más carga para el bus (R6) a cambio de R1 y R5.
+  \item[PS3 --- Número de subscribers.] Las réplicas y el caché de ADR-M3 desacoplan la carga de Datos Sismos del número de nodos, y los \emph{consumer groups} de ADR-M6 permiten agregar subscribers sin tocar a los publishers.
+  \item[PS4 --- Número de sitios.] ADR-M2 pasa de uno a dos sitios. Aparece un nuevo punto sensible: la distancia entre sitios, que reduce la correlación de fallas pero aumenta la latencia de replicación.
+\end{description}
+Las propuestas no son gratuitas: más costo, más piezas que operar y consistencia eventual entre sitios, que se compensan con la idempotencia de ADR-M6 y el monitoreo de ADR-M7.
 
 \subsection{Diagrama de despliegue propuesto}
-\pendiente{Integrante C (opcional): diagrama en estilo UML de la Figura~1.}
+La Figura~\ref{fig:propuesta} muestra el despliegue propuesto, en el estilo de la Figura~1.
+
+\begin{figure}[h]
+\centering
+\resizebox{0.9\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize,
+  comp/.style={draw,minimum width=4.2cm,minimum height=0.9cm,align=center,fill=yellow!20},
+  site/.style={draw,thick,minimum width=5.4cm,minimum height=4.6cm,fill=blue!8},
+  reg/.style={draw,thick,minimum width=2.55cm,minimum height=1.7cm,fill=green!12,align=center}]
+  % Sitio A
+  \node[site,label={[font=\bfseries\scriptsize]above:Warning Center A}] (A) at (0,0) {};
+  \node[comp] at (0,1.45) (An) {$\langle\langle$publisher$\rangle\rangle$\\Notificador de Sismos ($\times2$)};
+  \node[comp] at (0,0.15) (Am) {$\langle\langle$component$\rangle\rangle$ Messaging System\\cluster Kafka (3 brokers)};
+  \node[comp] at (0,-1.2) (Ad) {$\langle\langle$http\_endpoint$\rangle\rangle$ Datos Sismos\\($\times2$ r\'eplicas + balanceador + cach\'e)};
+  \draw (An) -- (Am);
+  % Sitio B
+  \node[site,label={[font=\bfseries\scriptsize]above:Warning Center B}] (B) at (8,0) {};
+  \node[comp] at (8,1.45) (Bn) {$\langle\langle$publisher$\rangle\rangle$\\Notificador de Sismos ($\times2$)};
+  \node[comp] at (8,0.15) (Bm) {$\langle\langle$component$\rangle\rangle$ Messaging System\\cluster Kafka (3 brokers)};
+  \node[comp] at (8,-1.2) (Bd) {$\langle\langle$http\_endpoint$\rangle\rangle$ Datos Sismos\\($\times2$ r\'eplicas + balanceador + cach\'e)};
+  \draw (Bn) -- (Bm);
+  % Replicación entre sitios
+  \draw[<->,thick] (Am.east) -- node[above]{replicaci\'on} (Bm.west);
+  \draw[<->,thick] (Ad.east) -- node[above]{replicaci\'on} (Bd.west);
+  % Canal seguro
+  \node[draw,rounded corners,fill=orange!25,minimum width=13.4cm,minimum height=0.7cm,align=center] (bus) at (4,-3.5) {Canal seguro: mTLS + autorizaci\'on por t\'opico + eventos firmados + rate limiting};
+  \draw[thick] (0,-2.3) -- (0,-3.15);
+  \draw[thick] (8,-2.3) -- (8,-3.15);
+  % Nodos regionales
+  \foreach \x/\nm in {-1.4/Arica,1.3/Coquimbo,4/Valpara\'iso,6.7/Concepci\'on,9.4/Punta Arenas}{
+    \node[reg] at (\x,-5.5) {Regional Node\\\textbf{\nm}\\$\langle\langle$subscriber$\rangle\rangle$};
+    \draw (\x,-4.65) -- (\x,-3.85);
+  }
+\end{tikzpicture}}
+\caption{Arquitectura propuesta: dos Warning Center activo-activo, replicados entre sí, y cinco subscribers idempotentes conectados a ambos sitios a través de un canal seguro.}
+\label{fig:propuesta}
+\end{figure}
 
 %====================================================================
 \section{Conclusiones}
 %====================================================================
-\pendiente{Integrante C: conclusiones breves.}
+La arquitectura actual funciona en el caso normal, pero no sostiene los concerns de un sistema \emph{safety-critical}. Los puntos de riesgo PR1 a PR6 muestran que sus tres componentes centrales son únicos y están en un solo sitio, que el servicio de detalle es un cuello de botella, que no hay medidas de seguridad, que la alerta depende de Datos Sismos y que faltan garantías de entrega y monitoreo. Lo que sí apoya los concerns, según ADR-01, 02, 04 y 09, es el estilo pub/sub, el evento liviano, el filtrado local y un subscriber por nodo.
+
+Las siete decisiones mejoradas cubren los seis riesgos. Las de mayor apalancamiento sobre la disponibilidad son el despliegue activo-activo en dos sitios de ADR-M2, que baja la exigencia por sitio de seis nueves a cerca de 99,83\,\%, y desacoplar la alerta del servicio de detalle, como hace ADR-M4. El costo es mayor complejidad y más infraestructura. Quedan por fijar con los stakeholders el SLO de latencia de R4, la distancia entre sitios y la ventana de deduplicación.
 
 \end{document}
